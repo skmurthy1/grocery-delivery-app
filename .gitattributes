@@ -1,0 +1,12 @@
+# The deploy scripts run under bash on a Linux box, and are uploaded from a
+# Windows working copy. A CRLF line ending there is a "bad interpreter" or a
+# heredoc that never terminates, so these files must stay LF in the checkout.
+*.sh text eol=lf
+*.cjs text eol=lf
+ecosystem.config.js text eol=lf
+
+# Everything else follows the platform default.
+*.png binary
+*.jpg binary
+*.xlsx binary
+*.pptx binary
