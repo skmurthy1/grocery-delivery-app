@@ -72,7 +72,9 @@ case "$MODE" in
     ssh_run "echo '--- releases ---'; ls -1dt $GROCERY_APP_ROOT/releases/*/ 2>/dev/null | head -5;
              echo '--- current -> '\$(readlink -f $GROCERY_APP_ROOT/current 2>/dev/null || echo none);
              echo '--- pm2 ---'; pm2 ls;
+             echo '--- this app in pm2 ---'; pm2 describe $GROCERY_APP_NAME >/dev/null 2>&1 && echo \"$GROCERY_APP_NAME: in pm2, good\" || echo \"$GROCERY_APP_NAME: ABSENT from pm2 — another project's resurrect dropped it. Fix: cd $GROCERY_APP_ROOT && pm2 start ecosystem.config.cjs && pm2 save\";
              echo '--- listening on the bridge ---'; ss -ltn | grep -E '172.17.0.1:(3000|3100)' || echo 'nothing';
+             echo '--- is $GROCERY_PORT bound at all ---'; ss -ltn | grep -qE \"172.17.0.1:$GROCERY_PORT\" && echo \"port $GROCERY_PORT: listening, Caddy can reach it\" || echo \"port $GROCERY_PORT: NOT LISTENING — https answers 502 until the app is started\";
              echo '--- public $GROCERY_PORT (must be refused) ---'; ss -ltn | grep -E '0.0.0.0:$GROCERY_PORT|\[::\]:$GROCERY_PORT' && echo 'EXPOSED' || echo 'refused, good';
              echo '--- disk ---'; df -h / | tail -1;
              echo '--- app db + uploads ---'; ls -l $GROCERY_APP_ROOT/data/ 2>/dev/null; du -sh $GROCERY_APP_ROOT/shared/uploads 2>/dev/null;

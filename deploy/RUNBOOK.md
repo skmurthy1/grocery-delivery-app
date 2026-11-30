@@ -189,6 +189,22 @@ Confirmed on 2026-11-30 with a one-shot crontab entry at 06:13, which produced
 the line above, and the hourly line restored in the same session
 (`crontab -l | grep grocery-backup` should show exactly `5 * * * *`).
 
+**The line can disappear through no fault of this app.** Found at 06:37 the same
+day: `crontab -l` held only the ERP's minute-0 job, and `/root/grocery/logs/backup.log`
+stopped at 06:13 — a job belonging to another project on this box had rewritten
+root's whole crontab instead of editing its own line. Nothing here was broken;
+the backup simply stopped being scheduled. Check it as part of any review:
+
+```bash
+ssh root@189.72.183.121 'crontab -l | grep -n backup.sh'
+# want two lines: minute 0 = nexora, minute 5 = grocery
+```
+
+If the grocery line is missing, re-run `./deploy/ship.sh` (its deploy script
+reinstalls the line and leaves every other line alone) or install it by hand with
+the exact line in §7 above. Do not "fix" it by writing a crontab that contains
+only the grocery line — that is how the other job got lost.
+
 Restore:
 
 ```bash
@@ -206,12 +222,15 @@ B2/S3) is still to be done — §8.
 
 ## 8. Owner actions, in order
 
-1. **DNS for `nexorasoftwares.shop`** — Hostinger hPanel → Domains → that domain
-   → DNS Zone: change record `@` type `A` from `2.57.91.91` to `189.72.183.121`.
-   Leave `www` as a CNAME to the apex. TTL is small, so this propagates in
-   minutes. Caddy issues the Let's Encrypt certificate on the first request that
-   arrives with that name; nothing has to be run on the server afterwards.
-   Verify with `./deploy/ship.sh --route`.
+1. **DNS for `nexorasoftwares.shop`** — Hostinger hPanel → Domains → `Manage` on
+   that domain → `DNS / Nameservers` (the tab is `?tab=dns_records`). The zone has
+   two records: `CNAME www → nexorasoftwares.shop` (leave it) and `A @ →
+   2.57.91.91`, TTL 50. Edit the `A` row and set the value to `189.72.183.121`,
+   then press `Update` — that last click is the owner's, and it is the only thing
+   standing between this app and the domain. TTL is 50 seconds, so the name moves
+   within minutes of the click. Caddy issues the Let's Encrypt certificate on the
+   first request that arrives with that name; nothing has to be run on the server
+   afterwards. Verify with `./deploy/ship.sh --route`.
 2. Harden SSH on the box before the customer list grows: key-only logins
    (`PasswordAuthentication no` in `/etc/ssh/sshd_config`, keep the port and the
    existing key) and a fresh root password on record. This repository is public
@@ -240,8 +259,14 @@ B2/S3) is still to be done — §8.
 
    Do not stop or restart the Caddy container while doing it — the ERP, Pooja
    Sethu, WordPress and the tracker all ride on it.
-7. Delete the duplicate public repository `skmurthy1/mandi-direct` (Settings →
-   Danger Zone) — only the owner can do that.
+7. ~~Delete the duplicate public repository `skmurthy1/mandi-direct`~~ — **there
+   is nothing to delete, and do not delete what the old name now points at.**
+   Checked through the GitHub API on 2026-11-30: `mandi-direct` is not a
+   repository, it is a rename redirect (id 1477385228) that now resolves to
+   `skmurthy1/pooja-setu` — the *other* business on this box, whose code and
+   deploy kit live there. This app's only repository is
+   `skmurthy1/grocery-delivery-app` (id 1477385534). Deleting the target would
+   take the Pooja Sethu project's source down, not tidy up this one.
 
 ## 9. When something is wrong
 
@@ -249,6 +274,7 @@ B2/S3) is still to be done — §8.
 |---|---|
 | Domain shows a Hostinger parking page | DNS, not the app. §4, §8.1 |
 | 502 from Caddy | `pm2 ls`, `pm2 logs grocery --lines 100`, then `ss -ltn \| grep 172.17.0.1:3100` |
+| 502 **and** `grocery` is simply absent from `pm2 ls`, nothing listening on 3100 | another project's session rebuilt pm2 from a dump saved before this app existed, so `resurrect` started the ERP and Pooja Sethu and left this one out. It happened on 2026-11-30 between 06:07 and 06:37, in the same window that lost the cron line (§7). Fix: `cd /root/grocery && pm2 start ecosystem.config.cjs && pm2 save`, then `curl -s -o /dev/null -w '%{http_code}\n' http://172.17.0.1:3100/` should be 200. The `pm2 save` is the part that stops a future resurrect repeating it — without it the dump still does not know about this app |
 | Checkout fails and the cart empties with no order | duplicate `order_no`. `select order_no from orders where order_no like 'MD<today>-%';` — since the fix the number is the day's highest sequence plus one, taken inside the insert transaction; an older release still counts rows and walks into a number that exists |
 | Someone else's site shows this app, or the reverse | two projects, one box: `--status` prints every name routed to 3100 and what each resolves to (§4) |
 | Certificate error on a name that should be live | `docker logs <caddy> 2>&1 \| grep -i <domain>` — issuance happens after DNS arrives |
