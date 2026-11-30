@@ -225,9 +225,12 @@ B2/S3) is still to be done — §8.
 1. **DNS for `nexorasoftwares.shop`** — Hostinger hPanel → Domains → `Manage` on
    that domain → `DNS / Nameservers` (the tab is `?tab=dns_records`). The zone has
    two records: `CNAME www → nexorasoftwares.shop` (leave it) and `A @ →
-   2.57.91.91`, TTL 50. Edit the `A` row and set the value to `189.72.183.121`,
-   then press `Update` — that last click is the owner's, and it is the only thing
-   standing between this app and the domain. TTL is 50 seconds, so the name moves
+   2.57.91.91`. Edit the `A` row, set Value to `189.72.183.121` **and raise TTL
+   from the stored `50` to `300` in the same dialog** — Hostinger's form refuses
+   the record's own value with "TTL value must be between 60 and 86400", so
+   leaving it at 50 blocks `Update` entirely. Then press `Update`; that last click
+   is the owner's, and it is the only thing standing between this app and the
+   domain. Resolvers still honour the old 50-second record, so the name moves
    within minutes of the click. Caddy issues the Let's Encrypt certificate on the
    first request that arrives with that name; nothing has to be run on the server
    afterwards. Verify with `./deploy/ship.sh --route`.
