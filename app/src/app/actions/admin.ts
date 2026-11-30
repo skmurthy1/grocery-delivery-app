@@ -19,6 +19,7 @@ import {
   type SettingKey,
 } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-session";
+import { UPLOAD_DIR } from "@/lib/uploads";
 import { hashPassword } from "@/lib/password";
 import { deliveredRate, r2 } from "@/lib/pricing";
 
@@ -188,7 +189,7 @@ export async function uploadWeightProof(orderItemId: number, formData: FormData)
   if (!line) return { ok: false, error: "Order line not found." };
 
   const name = `proof-${orderItemId}-${Date.now()}.${ext}`;
-  const dir = path.join(process.cwd(), "public", "uploads");
+  const dir = UPLOAD_DIR;
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
 

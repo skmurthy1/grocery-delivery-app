@@ -4,10 +4,24 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 
 export { hashPassword, verifyPassword };
 
-const SECRET = process.env.SESSION_SECRET ?? "dev-only-secret-change-in-production";
+const DEV_SECRET = "dev-only-secret-change-in-production";
+
+/**
+ * The cookie is an HMAC of the user id, so anyone who knows the secret can forge
+ * a session. That is fine for `npm run dev` on your own machine and fatal on a
+ * public host, where this file is published in the repository: outside
+ * development the secret must be supplied, and we would rather crash on the
+ * first login than silently accept a forged cookie.
+ */
+function signingSecret(): string {
+  const fromEnv = process.env.SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === "development") return DEV_SECRET;
+  throw new Error("SESSION_SECRET is not set — refusing to sign or read a session cookie.");
+}
 
 const sign = (value: string): string =>
-  createHmac("sha256", SECRET).update(value).digest("hex").slice(0, 32);
+  createHmac("sha256", signingSecret()).update(value).digest("hex").slice(0, 32);
 
 const pack = (value: string): string => `${value}.${sign(value)}`;
 

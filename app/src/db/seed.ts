@@ -4,6 +4,14 @@
  *
  *   npm run db:seed           seeds only when the database is empty
  *   npm run db:seed -- --reset wipes and seeds again
+ *
+ * The passwords below are the local development defaults and are published in
+ * this repository, so a production seed has to pass its own:
+ *
+ *   ADMIN_PASSWORD=... DEMO_PASSWORD=... npm run db:seed
+ *
+ * Without them the seed stops instead of writing credentials that anyone with
+ * the repo could sign in with.
  */
 import { count, desc } from "drizzle-orm";
 import { db } from "./index";
@@ -12,9 +20,19 @@ import { billTotals, deliveredRate, lineAmounts } from "@/lib/pricing";
 import { hashPassword } from "@/lib/password";
 import { addDays, todayIST } from "@/lib/dates";
 
-const DEMO_PASSWORD = "demo1234";
-const ADMIN_EMAIL = "admin@mandidirect.in";
-const ADMIN_PASSWORD = "Mandi@2026";
+function seedPassword(name: string, devDefault: string): string {
+  const fromEnv = process.env[name]?.trim();
+  if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === "production") {
+    console.error(`Refusing to seed a production database: ${name} is not set (the defaults in seed.ts are public).`);
+    process.exit(1);
+  }
+  return devDefault;
+}
+
+const DEMO_PASSWORD = seedPassword("DEMO_PASSWORD", "demo1234");
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL?.trim() || "admin@mandidirect.in";
+const ADMIN_PASSWORD = seedPassword("ADMIN_PASSWORD", "Mandi@2026");
 
 // name, local name, unit, default qty, step, HSN, GST %, perishable, base mandi rate, retail factor (null = no verified reference)
 type ItemSeed = [string, string, string, number, number, string, number, boolean, number, number | null];

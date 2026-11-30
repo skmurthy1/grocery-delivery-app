@@ -5,7 +5,10 @@ out/
 *.db-shm
 *.db-wal
 *.db-journal
-uploads/
+# Uploaded proof photos on your own machine. Anchored on purpose: a bare
+# `uploads/` here would also hide app/src/app/uploads/, which is real source
+# code — the route that reads those photos back.
+/app/public/uploads/
 .env
 .env.*
 *.tsbuildinfo
