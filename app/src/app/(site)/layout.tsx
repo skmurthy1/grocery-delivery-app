@@ -27,6 +27,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             a stated service fee, and a photo of every weighing.
           </p>
           <p className="flex gap-4">
+            <Link href="/about" className="hover:text-neutral-900">
+              About us
+            </Link>
             <Link href="/prices" className="hover:text-neutral-900">
               Today&apos;s prices
             </Link>

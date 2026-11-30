@@ -32,6 +32,7 @@ export default function SiteHeader({
     { href: "/prices", label: "Today's prices" },
     { href: "/estimator", label: "Event estimator" },
     { href: "/#how-it-works", label: "How it works" },
+    { href: "/about", label: "About" },
   ];
 
   return (
