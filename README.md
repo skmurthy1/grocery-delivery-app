@@ -10,6 +10,12 @@ This repository holds the whole project package: the working Next.js app, the bu
 
 ---
 
+## Screens
+
+| Today's mandi prices | Event estimator |
+|---|---|
+| ![Price board with market rate, delivered rate and 7-day trend](docs/screenshots/prices.png) | ![Event estimator with menu, guest count and estimated bill](docs/screenshots/estimator.png) |
+
 ## What the app does
 
 | Area | What it does |
@@ -43,9 +49,10 @@ SQLite is a single file, so there is no database server to install. Server actio
 
 ## Run it
 
-Requires Node.js 20 or newer.
+Requires Node.js 20 or newer. The Next.js app lives in `app/`, so run every command from there.
 
 ```bash
+cd app
 npm install
 npm run db:push     # create the SQLite file and tables
 npm run db:seed     # demo city, 96 items, 14 days of price history, menus, customers, orders
