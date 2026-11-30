@@ -16,8 +16,8 @@ Everything here is specific to this app and to the machine it runs on. Read
 | Secrets | `/root/grocery/data/deployment-secrets.txt`, mode 0600 |
 | Backups | `/root/grocery/backups`, hourly at minute 5, 7 days kept |
 | Deploy logs | `/root/grocery/logs/deploy-<utcstamp>.log` |
-| Domain requested | `nexorasoftwares.shop` (+ `www`), parked on the wrong IP until §8.1 |
-| Working URL today | `https://grocery.189-72-183-121.sslip.io` (§4) |
+| Domain | **`https://nexorasoftwares.shop`** — live since 2026-11-30, Let's Encrypt certificate valid to 2027-02-28; `www` answers too |
+| Interim alias | `https://grocery.189-72-183-121.sslip.io` — still routed to this app as a fallback, see §8 item 6 |
 | Reverse proxy | the existing Caddy container `secure-wordpress-nexorabooks-route-caddy-1` |
 
 This box is **shared**: Nexora Books (`172.17.0.1:3000`), WordPress
@@ -80,9 +80,9 @@ Never use `GROCERY_DOMAIN=nexorasoftwares.store` — that is Pooja Sethu's addre
 
 | Name | Points at | What it serves |
 |---|---|---|
-| `nexorasoftwares.shop` | `2.57.91.91` (Hostinger parking) | **this app**, the moment DNS moves — see §8.1 |
-| `grocery.189-72-183-121.sslip.io` | `189.72.183.121` | **this app** right now: a real Let's Encrypt certificate, login works from any device |
-| `www.nexorasoftwares.shop` | `2.57.91.91` | routed to this app, waits on the same DNS edit |
+| `nexorasoftwares.shop` | `189.72.183.121` | **this app** — primary address, real certificate since 2026-11-30 |
+| `grocery.189-72-183-121.sslip.io` | `189.72.183.121` | **this app**, kept as a fallback until the owner no longer needs it (§8 item 6) |
+| `www.nexorasoftwares.shop` | `189.72.183.121` | routed to this app, own certificate, `CNAME www → apex` |
 | `nexorasoftwares.store` | `189.72.183.121` | **the Pooja Sethu project** (`/root/pooja`, pm2 `pooja`, port 3200) — not this app |
 | `nexorasoftwares.online` | `189.72.183.121` | Nexora Books (the GST/ERP app) |
 
@@ -222,18 +222,33 @@ B2/S3) is still to be done — §8.
 
 ## 8. Owner actions, in order
 
-1. **DNS for `nexorasoftwares.shop`** — Hostinger hPanel → Domains → `Manage` on
-   that domain → `DNS / Nameservers` (the tab is `?tab=dns_records`). The zone has
-   two records: `CNAME www → nexorasoftwares.shop` (leave it) and `A @ →
-   2.57.91.91`. Edit the `A` row, set Value to `189.72.183.121` **and raise TTL
-   from the stored `50` to `300` in the same dialog** — Hostinger's form refuses
-   the record's own value with "TTL value must be between 60 and 86400", so
-   leaving it at 50 blocks `Update` entirely. Then press `Update`; that last click
-   is the owner's, and it is the only thing standing between this app and the
-   domain. Resolvers still honour the old 50-second record, so the name moves
-   within minutes of the click. Caddy issues the Let's Encrypt certificate on the
-   first request that arrives with that name; nothing has to be run on the server
-   afterwards. Verify with `./deploy/ship.sh --route`.
+1. ~~DNS for `nexorasoftwares.shop`~~ — **done by the owner on 2026-11-30**; the
+   `A @` row now reads `189.72.183.121` with TTL 300 and both names serve this app.
+   The step that is worth remembering for the next domain is what happened *after*
+   DNS moved. `https://nexorasoftwares.shop` kept failing for tens of minutes even
+   though the record resolved, because Caddy had accumulated ~13 failed ACME
+   attempts while the name still pointed at Hostinger parking, and the `tls.obtain`
+   manager was sleeping on a 1800-second retry timer. A plain `caddy reload` does
+   **not** reset that backoff — the sleeping attempt survives a reload of the same
+   config. What works is a config change that removes the site, then puts it back:
+
+   ```bash
+   docker cp $CADDY:/etc/caddy/Caddyfile /tmp/cf.orig
+   # /tmp/cf.noshop = the same file with only the `.shop, www` block deleted
+   docker exec $CADDY caddy validate --config /tmp/cf.noshop --adapter caddyfile  # always validate first
+   docker exec $CADDY caddy reload --config /tmp/cf.noshop --adapter caddyfile
+   docker exec $CADDY caddy reload --config /etc/caddy/Caddyfile   # restore, immediately
+   ```
+
+   The second reload re-registers the name and the obtain starts from scratch; both
+   certificates were issued within about two seconds of it. Never restart the
+   container to achieve this. Also note that `CADDY=x ssh host 'bash -s' <<'E'`
+   does **not** forward `x` — pass it as an argument (`ssh host "bash -s" "$CADDY"`)
+   and read `$1` inside, otherwise `${CADDY:?}` aborts the script before it changes
+   anything (it did, harmlessly, on the first attempt at this).
+   Verify with `./deploy/ship.sh --route`, and remember that a 200 from
+   `2.57.91.91` means nothing: the parking page answers HTTPS 200 with its own
+   certificate, so check the `<title>`, not the status code.
 2. Harden SSH on the box before the customer list grows: key-only logins
    (`PasswordAuthentication no` in `/etc/ssh/sshd_config`, keep the port and the
    existing key) and a fresh root password on record. This repository is public
@@ -242,8 +257,11 @@ B2/S3) is still to be done — §8.
 4. In `/admin/settings`: replace the placeholder business name (Mandi Direct),
    UPI id, GSTIN and phone before taking real orders.
 5. Change the seeded admin password after first login.
-6. Once `nexorasoftwares.shop` answers as this app, take out the interim
-   `grocery.189-72-183-121.sslip.io` block. `--route` only ever *adds* a name, so
+6. Delete (or keep on purpose) the interim
+   `grocery.189-72-183-121.sslip.io` block. `nexorasoftwares.shop` answers as this
+   app, so the alias is no longer needed — it is left in place only as a
+   no-DNS-dependency fallback, and it exposes the box IP in the address, so take it
+   out when the owner is comfortable doing without it. `--route` only ever *adds* a name, so
    this is a two-place deletion, and both places matter:
 
    ```bash
@@ -275,12 +293,12 @@ B2/S3) is still to be done — §8.
 
 | Symptom | Look at |
 |---|---|
-| Domain shows a Hostinger parking page | DNS, not the app. §4, §8.1 |
+| | Domain shows a Hostinger parking page | DNS, not the app. §4, §8 item 1 |
 | 502 from Caddy | `pm2 ls`, `pm2 logs grocery --lines 100`, then `ss -ltn \| grep 172.17.0.1:3100` |
 | 502 **and** `grocery` is simply absent from `pm2 ls`, nothing listening on 3100 | another project's session rebuilt pm2 from a dump saved before this app existed, so `resurrect` started the ERP and Pooja Sethu and left this one out. It happened on 2026-11-30 between 06:07 and 06:37, in the same window that lost the cron line (§7). Fix: `cd /root/grocery && pm2 start ecosystem.config.cjs && pm2 save`, then `curl -s -o /dev/null -w '%{http_code}\n' http://172.17.0.1:3100/` should be 200. The `pm2 save` is the part that stops a future resurrect repeating it — without it the dump still does not know about this app |
 | Checkout fails and the cart empties with no order | duplicate `order_no`. `select order_no from orders where order_no like 'MD<today>-%';` — since the fix the number is the day's highest sequence plus one, taken inside the insert transaction; an older release still counts rows and walks into a number that exists |
 | Someone else's site shows this app, or the reverse | two projects, one box: `--status` prints every name routed to 3100 and what each resolves to (§4) |
-| Certificate error on a name that should be live | `docker logs <caddy> 2>&1 \| grep -i <domain>` — issuance happens after DNS arrives |
+| Certificate error, or HTTPS hangs on a name whose DNS is already correct | `docker logs <caddy> 2>&1 \| grep -i <domain>` — issuance happens after DNS arrives. If the log shows `"msg":"will retry"` with a large `retrying_in`, the obtain manager is asleep on failures recorded *before* the DNS moved, and a plain reload will not wake it: reload a config with that site block removed, then reload the real one (§8 item 1) |
 | Other sites broke after a route change | duplicate block: `--route` deduplicates and re-validates; check `caddy validate` inside the container |
 | `Another next build process is already running` | two `ship.sh` runs at once; the `.deploy.lock` flock now prevents it — let the first finish |
 | Build dies with `Symlink data/... could not be resolved` | a release grew a `data` symlink; state must be passed by env path only |
