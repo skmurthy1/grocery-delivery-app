@@ -74,7 +74,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<ActionResult> 
   if (input.address.trim().length < 8) return { ok: false, error: "Enter the full delivery address." };
 
   const cityId = await getActiveCityId();
-  const [board, fees, orderNo] = await Promise.all([getBoardMap(cityId), getFeeSettings(), nextOrderNo()]);
+  const [board, fees] = await Promise.all([getBoardMap(cityId), getFeeSettings()]);
 
   const lines: { itemId: number; name: string; unit: string; qty: number; mandiRate: number; deliveredRate: number; gstRate: number }[] =
     [];
@@ -94,6 +94,8 @@ export async function placeOrder(input: PlaceOrderInput): Promise<ActionResult> 
   const totals = billTotals(lines, fees);
 
   const orderId = db.transaction((tx) => {
+    // taken inside the transaction, so two checkouts on the same day cannot both claim -003
+    const orderNo = nextOrderNo();
     const order = tx
       .insert(orders)
       .values({
