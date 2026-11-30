@@ -25,6 +25,9 @@ set -euo pipefail
 
 DOMAIN="${DOMAIN:?DOMAIN is required (ship.sh passes it from deploy/config.sh)}"
 APP_PORT="${APP_PORT:-3100}"
+# Set WWW=0 for a hostname that has no www sibling — an sslip.io interim name,
+# for instance, where "www." would only be a second certificate to issue.
+WWW="${WWW:-1}"
 CADDY_CONTAINER="${CADDY_CONTAINER:-secure-wordpress-nexorabooks-route-caddy-1}"
 CADDY_COMPOSE="${CADDY_COMPOSE:-/docker/secure-wordpress-nexorabooks-route/docker-compose.yml}"
 
@@ -35,8 +38,13 @@ exec 9> "${APP_LOCK:-/root/grocery}/.caddy-route.lock"
 flock -n 9 || { echo "!!! another route change is running — not racing it" >&2; exit 1; }
 
 # --- the one block this app needs ------------------------------------------
+if [ "$WWW" = 1 ]; then
+  HOSTS="$DOMAIN, www.$DOMAIN"
+else
+  HOSTS="$DOMAIN"
+fi
 cat > "$WORK/block" <<EOF
-$DOMAIN, www.$DOMAIN {
+$HOSTS {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -147,5 +155,5 @@ else
 fi
 
 echo
-echo "==> $DOMAIN + www.$DOMAIN -> host.docker.internal:$APP_PORT, exactly once, in both places"
+echo "==> $HOSTS -> host.docker.internal:$APP_PORT, exactly once, in both places"
 echo "    certificate is issued on the first HTTPS request once DNS points here."
