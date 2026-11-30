@@ -16,7 +16,8 @@ Everything here is specific to this app and to the machine it runs on. Read
 | Secrets | `/root/grocery/data/deployment-secrets.txt`, mode 0600 |
 | Backups | `/root/grocery/backups`, hourly at minute 5, 7 days kept |
 | Deploy logs | `/root/grocery/logs/deploy-<utcstamp>.log` |
-| Domain requested | `nexorasoftwares.shop` (+ `www`) |
+| Domain requested | `nexorasoftwares.shop` (+ `www`), parked on the wrong IP until §8.1 |
+| Working URL today | `https://grocery.189-72-183-121.sslip.io` (§4) |
 | Reverse proxy | the existing Caddy container `secure-wordpress-nexorabooks-route-caddy-1` |
 
 This box is **shared**: Nexora Books (`172.17.0.1:3000`), WordPress
@@ -69,28 +70,37 @@ uses plain `DOMAIN` and `APP_ROOT`, and this folder is sometimes open in two
 assistant sessions at once. Override any of them for one run without editing:
 
 ```bash
-GROCERY_DOMAIN=nexorasoftwares.store ./deploy/ship.sh --route
+GROCERY_DOMAIN=grocery.189-72-183-121.sslip.io WWW=0 ./deploy/ship.sh --route
 ```
 
-## 4. Domains
+Never use `GROCERY_DOMAIN=nexorasoftwares.store` — that is Pooja Sethu's address
+(§4), and routing it here takes their site down.
 
-| Name | Points at | Serves this app? |
+## 4. Domains — and the other project on this box
+
+| Name | Points at | What it serves |
 |---|---|---|
-| `nexorasoftwares.shop` | `2.57.91.91` (Hostinger parking) | not until DNS changes — see §8 |
-| `nexorasoftwares.store` | `189.72.183.121` | yes, live now |
-| `nexorasoftwares.online` | `189.72.183.121` | no, that is Nexora Books |
+| `nexorasoftwares.shop` | `2.57.91.91` (Hostinger parking) | **this app**, the moment DNS moves — see §8.1 |
+| `grocery.189-72-183-121.sslip.io` | `189.72.183.121` | **this app** right now: a real Let's Encrypt certificate, login works from any device |
+| `www.nexorasoftwares.shop` | `2.57.91.91` | routed to this app, waits on the same DNS edit |
+| `nexorasoftwares.store` | `189.72.183.121` | **the Pooja Sethu project** (`/root/pooja`, pm2 `pooja`, port 3200) — not this app |
+| `nexorasoftwares.online` | `189.72.183.121` | Nexora Books (the GST/ERP app) |
 
-Both `.shop` and `.store` (with `www`) have a Caddy block pointing at
-`host.docker.internal:3100`, one each, written into the live Caddyfile **and**
-into the compose file whose heredoc regenerates it. `.store` was routed by a
-second session working on this project on the same day; it is left in place
-because it works and is serving, and removing it is a one-line `--route` away if
-you want only one public name:
+The last two rows are the reason this section exists. The grocery app and Pooja
+Sethu are separate businesses sharing one box, one Caddy and one IP, and at one
+point a route change pointed `.store` — Pooja Sethu's own address — at the
+grocery app's port 3100. That is undone: `.store` is back on 3200 and untouched,
+`.shop` and the sslip alias are the only names routed to 3100, one block each, in
+the live Caddyfile **and** in the compose file whose heredoc regenerates it.
+`ship.sh --status` now prints every hostname routed to 3100, so a foreign block
+shows up on one read instead of being discovered by a customer.
 
-```bash
-# to stop serving .store, delete its block in BOTH places, then reload:
-docker exec secure-wordpress-nexorabooks-route-caddy-1 caddy reload --config /etc/caddy/Caddyfile
-```
+`grocery.189-72-183-121.sslip.io` is a temporary entry point, not a brand.
+sslip.io is a public wildcard service: `anything.<dashed-ip>.sslip.io` resolves to
+that IP by design, so Caddy could obtain a trusted certificate for it without
+waiting on DNS. Use it to test on a phone or a colleague's laptop today, and take
+it out once `.shop` answers (see §8.6). It has no `www` sibling: `WWW=0` avoids
+issuing a second certificate for a name nobody types.
 
 **A status code 200 from `.shop` means nothing.** Hostinger's parking page
 answers HTTPS with its own valid certificate, so `curl -o /dev/null -w '%{http_code}'`
@@ -145,6 +155,15 @@ Change the admin password at `/admin/login` after the first login. Rotating
 `SESSION_SECRET` logs everyone out — replace the line in that file and run
 `pm2 reload grocery` from the ecosystem file.
 
+The admin **email** is not a secret and is what you type in the login box: on this
+deployment it is `admin@nexorasoftwares.shop`. The seeded row originally read
+`admin@nexorasoftwares.store`, because the seed derived it from whatever
+`GROCERY_DOMAIN` was at the time and the Pooja Sethu session's value was in force
+that morning (§4). Both the database row and `ADMIN_EMAIL` in the secrets file
+were corrected on 2026-11-30; `UPDATE admin_users SET email=...` is the way to
+move it again if the published hostname ever changes, because `db:seed` only ever
+runs against an empty database.
+
 ## 7. Backups and restore
 
 `deploy/backup.sh` is installed to `/usr/local/bin/grocery-backup.sh` and runs
@@ -154,8 +173,21 @@ integrity_check`, gzips it, tars `shared/uploads`, and prunes past 7 days.
 
 ```bash
 ssh root@189.72.183.121 'tail -3 /root/grocery/logs/backup.log'
-# 2026-11-30T05:41:48Z backup ok  20261130-054148  db=40K  uploads=4.0K  integrity=ok
+# 2026-11-30T06:13:01Z backup ok  20261130-061301  db=40K  uploads=skipped  integrity=ok
 ```
+
+Read that line as three separate facts. `logs/backup.log` does not exist until
+cron has actually fired, so a missing file means the job has not run yet — not
+that it is broken; the deploy that installs the crontab line runs *after* minute
+5, so the first scheduled backup is the next hour. `uploads=skipped` means
+`shared/uploads` is empty, which is normal before the first weighing photo, and
+is why an archive made at a time when receipts existed shows `uploads=4.0K`.
+`integrity=ok` is the part that matters: it is `PRAGMA integrity_check` on the
+copy, so a restored database is a readable one.
+
+Confirmed on 2026-11-30 with a one-shot crontab entry at 06:13, which produced
+the line above, and the hourly line restored in the same session
+(`crontab -l | grep grocery-backup` should show exactly `5 * * * *`).
 
 Restore:
 
@@ -188,7 +220,26 @@ B2/S3) is still to be done — §8.
 4. In `/admin/settings`: replace the placeholder business name (Mandi Direct),
    UPI id, GSTIN and phone before taking real orders.
 5. Change the seeded admin password after first login.
-6. Decide whether `nexorasoftwares.store` should keep serving this app (§4).
+6. Once `nexorasoftwares.shop` answers as this app, take out the interim
+   `grocery.189-72-183-121.sslip.io` block. `--route` only ever *adds* a name, so
+   this is a two-place deletion, and both places matter:
+
+   ```bash
+   ssh root@189.72.183.121
+   docker cp secure-wordpress-nexorabooks-route-caddy-1:/etc/caddy/Caddyfile /tmp/C
+   # /tmp/C: delete the whole `grocery.189-72-183-121.sslip.io { ... }` block
+   docker cp /tmp/C secure-wordpress-nexorabooks-route-caddy-1:/etc/caddy/Caddyfile
+   docker exec secure-wordpress-nexorabooks-route-caddy-1 \
+     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile   # before reloading
+   docker exec secure-wordpress-nexorabooks-route-caddy-1 \
+     caddy reload --config /etc/caddy/Caddyfile
+   # and the same block in the file that regenerates it, or it returns on recreate:
+   vi /docker/secure-wordpress-nexorabooks-route/docker-compose.yml
+   ./deploy/ship.sh --status   # expect: nothing routed to 3100 except .shop and www
+   ```
+
+   Do not stop or restart the Caddy container while doing it — the ERP, Pooja
+   Sethu, WordPress and the tracker all ride on it.
 7. Delete the duplicate public repository `skmurthy1/mandi-direct` (Settings →
    Danger Zone) — only the owner can do that.
 
@@ -198,6 +249,8 @@ B2/S3) is still to be done — §8.
 |---|---|
 | Domain shows a Hostinger parking page | DNS, not the app. §4, §8.1 |
 | 502 from Caddy | `pm2 ls`, `pm2 logs grocery --lines 100`, then `ss -ltn \| grep 172.17.0.1:3100` |
+| Checkout fails and the cart empties with no order | duplicate `order_no`. `select order_no from orders where order_no like 'MD<today>-%';` — since the fix the number is the day's highest sequence plus one, taken inside the insert transaction; an older release still counts rows and walks into a number that exists |
+| Someone else's site shows this app, or the reverse | two projects, one box: `--status` prints every name routed to 3100 and what each resolves to (§4) |
 | Certificate error on a name that should be live | `docker logs <caddy> 2>&1 \| grep -i <domain>` — issuance happens after DNS arrives |
 | Other sites broke after a route change | duplicate block: `--route` deduplicates and re-validates; check `caddy validate` inside the container |
 | `Another next build process is already running` | two `ship.sh` runs at once; the `.deploy.lock` flock now prevents it — let the first finish |

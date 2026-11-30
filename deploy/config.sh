@@ -30,9 +30,11 @@ GROCERY_PORT="${GROCERY_PORT:-3100}"
 GROCERY_BIND_HOST="${GROCERY_BIND_HOST:-172.17.0.1}"
 
 # The hostname this app is published on. The owner asked for nexorasoftwares.shop
-# on 2026-11-30. nexorasoftwares.store is ALSO routed to this app on the box
-# (written by a second session the same day) — see RUNBOOK.md §4 before removing
-# or extending either name.
+# on 2026-11-30, and its @ A record still points at Hostinger parking (2.57.91.91),
+# so the app is reachable today through the interim name
+# grocery.189-72-183-121.sslip.io (RUNBOOK §4; take it out once .shop answers).
+# nexorasoftwares.store belongs to the separate Pooja Sethu project on this box —
+# routing it here would take their site down, so never point GROCERY_DOMAIN at it.
 GROCERY_DOMAIN="${GROCERY_DOMAIN:-nexorasoftwares.shop}"
 
 GROCERY_KEEP_RELEASES="${GROCERY_KEEP_RELEASES:-3}"

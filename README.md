@@ -65,9 +65,18 @@ npm run dev         # http://localhost:3000
 
 | Role | Login | Password |
 |---|---|---|
-| Customer (caterer) | 9876500012 | `demo1234` |
-| Customer (family) | 9876500013 | `demo1234` |
+| Customer — caterer (credit terms, 30% advance) | 9876500011 | `demo1234` |
+| Customer — family function | 9876500012 | `demo1234` |
+| Customer — hostel/institution (100% advance) | 9876500013 | `demo1234` |
+| Customer — cook (Rs 25,000 credit limit) | 9876500014 | `demo1234` |
 | Admin | admin@mandidirect.in | `Mandi@2026` |
+
+These are the values `npm run db:seed` uses when you run it on your own machine.
+A seeded database is what a reviewer or a demo visitor sees, so the passwords are
+published here on purpose. The deployed box does not use them: `db:seed` in
+production refuses to run without `ADMIN_PASSWORD` and `DEMO_PASSWORD`, and the
+values it was given are kept in the server's secrets file (`deploy/RUNBOOK.md`
+§6 says where).
 
 ### Before anyone uses it outside your machine
 
