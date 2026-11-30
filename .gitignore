@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+uploads/
+.env
+.env.*
+*.tsbuildinfo
+next-env.d.ts
+
+# Office editor lock folders
+.qoder-office-pptx-locks/
+.qoder-office-xlsx-locks/
+
+# OS noise
+Thumbs.db
+.DS_Store
