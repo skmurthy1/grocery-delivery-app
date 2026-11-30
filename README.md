@@ -71,19 +71,39 @@ npm run dev         # http://localhost:3000
 
 ### Before anyone uses it outside your machine
 
-- Set `SESSION_SECRET` to a real value. Without it, sessions are signed with a dev-only fallback string.
-- Change the seeded admin password and the customer demo passwords; `db:seed` creates them in every fresh database.
+- Set `SESSION_SECRET`. `src/lib/session.ts` refuses to sign or read a session cookie without it outside development, so a production start without the variable fails loudly instead of accepting a forged cookie.
+- Change the seeded admin password and the customer demo passwords; `db:seed` creates them in every fresh database, and in production it now requires `ADMIN_PASSWORD` and `DEMO_PASSWORD` rather than using the published defaults.
 - The UPI id in admin settings is a placeholder. Payments in this build are a UPI deep link plus manual confirmation by admin, not a gateway.
+
+## Deploy it
+
+`deploy/` holds the scripts for the Hostinger VPS this project runs on: `ship.sh`
+(builds on the box, flips a release symlink, health-checks, rolls back on
+failure), `caddy-route.sh` (the HTTPS route), `backup.sh` (hourly SQLite +
+receipt-photo backup) and `remote-deploy.sh` / `ecosystem.config.cjs`.
+`deploy/RUNBOOK.md` documents the layout, the credentials file, what a good run
+looks like and the owner-only steps.
+
+```bash
+./deploy/ship.sh            # deploy
+./deploy/ship.sh --status   # read-only snapshot
+```
+
+It assumes the topology described in the runbook (shared Caddy, pm2, SQLite on
+disk) — on a different host, read `deploy/config.sh` first and change the values
+there.
 
 ## Repository layout
 
 ```
 app/                     the Next.js application
   src/app/               pages, admin area and server actions
+    uploads/[name]/      serves receipt photos from disk, per-session authorised
   src/db/                schema, connection, seed script
-  src/lib/               pricing, queries, sessions, data helpers
+  src/lib/               pricing, queries, sessions, upload paths, data helpers
   data/                  SQLite file (not committed)
-  public/uploads/        weight-proof photos (not committed)
+  public/uploads/        receipt photos on your own machine (not committed)
+deploy/                  ship.sh, caddy-route.sh, backup.sh, RUNBOOK.md
 docs/business-blueprint.md   the plan: market, segments, pricing, operations, compliance, city tiers
 docs/screenshots/            the three product screens used in the deck
 financial-model.xlsx         assumptions, unit economics, break-even, 24-month P&L, city tiers, sensitivity
